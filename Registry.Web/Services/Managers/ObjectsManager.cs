@@ -1287,4 +1287,101 @@ public class ObjectsManager : IObjectsManager
     }
 
     #endregion
+
+    #region Vector Alignment
+
+    /// <summary>
+    /// Aligns a CAD/vector file to WGS84 coordinates by saving the transformed GeoJSON
+    /// as a new georeferenced vector file.
+    /// </summary>
+    public async Task<AlignmentResponse> AlignVector(string orgSlug, string dsSlug, string path, AlignmentRequest request)
+    {
+        var ds = _utils.GetDataset(orgSlug, dsSlug);
+
+        if (!await _authManager.RequestAccess(ds, AccessType.Write))
+            throw new UnauthorizedException("The current user is not allowed to write to this dataset");
+
+        var ddb = _ddbManager.Get(orgSlug, ds.InternalRef);
+
+        try
+        {
+            // Validate request
+            if (request.Geometry == null)
+            {
+                return new AlignmentResponse
+                {
+                    Success = false,
+                    Error = "No geometry provided in alignment request"
+                };
+            }
+
+            // Generate the aligned file path
+            var originalFileName = Path.GetFileNameWithoutExtension(path);
+            var alignedFileName = $"{originalFileName}_aligned.geojson";
+            var alignedPath = Path.GetDirectoryName(path) ?? "";
+            alignedPath = string.IsNullOrEmpty(alignedPath)
+                ? alignedFileName
+                : Path.Combine(alignedPath, alignedFileName);
+
+            // Serialize the GeoJSON
+            var geojsonContent = System.Text.Json.JsonSerializer.Serialize(request.Geometry, new System.Text.Json.JsonSerializerOptions
+            {
+                WriteIndented = false,
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+            });
+
+            // Add metadata about the alignment
+            var metadata = new Dictionary<string, object>
+            {
+                ["aligned_from"] = path,
+                ["source_crs"] = request.SourceCrs ?? "unknown",
+                ["alignment_date"] = DateTime.UtcNow.ToString("O")
+            };
+
+            if (request.ControlPoints != null && request.ControlPoints.Count > 0)
+            {
+                metadata["control_points_count"] = request.ControlPoints.Count;
+                metadata["alignment_method"] = "control_points";
+            }
+            else
+            {
+                metadata["alignment_method"] = "crs_transform";
+            }
+
+            // Convert to bytes and save
+            var geojsonBytes = System.Text.Encoding.UTF8.GetBytes(geojsonContent);
+
+            // Use the existing AddNew method to add the file
+            using var stream = new MemoryStream(geojsonBytes);
+            var entry = await AddNew(orgSlug, dsSlug, alignedPath, stream);
+
+            _logger.LogInformation(
+                "Vector alignment completed for {Org}/{Ds}/{Path} -> {AlignedPath}",
+                orgSlug, dsSlug, path, alignedPath);
+
+            // Build the vector URL for the response
+            var vectorUrl = $"/orgs/{orgSlug}/ds/{dsSlug}/obj/{alignedPath}/build/vec/vector.fgb";
+
+            return new AlignmentResponse
+            {
+                Success = true,
+                AlignedPath = alignedPath,
+                VectorUrl = vectorUrl
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Vector alignment failed for {Org}/{Ds}/{Path}",
+                orgSlug, dsSlug, path);
+
+            return new AlignmentResponse
+            {
+                Success = false,
+                Error = $"Alignment failed: {ex.Message}"
+            };
+        }
+    }
+
+    #endregion
 }

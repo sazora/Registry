@@ -35,4 +35,9 @@ public interface IObjectsManager
 
     Task<IEnumerable<BuildJobDto>> GetBuilds(string orgSlug, string dsSlug, int page = 1, int pageSize = 50);
     Task<int> ClearCompletedBuilds(string orgSlug, string dsSlug);
+
+    /// <summary>
+    /// Aligns a CAD/vector file to WGS84 coordinates by saving transformed GeoJSON
+    /// </summary>
+    Task<AlignmentResponse> AlignVector(string orgSlug, string dsSlug, string path, AlignmentRequest request);
 }

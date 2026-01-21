@@ -801,5 +801,43 @@ public class ObjectsController : ControllerBaseEx
         }
     }
 
+    /// <summary>
+    /// Aligns a CAD/vector file to WGS84 coordinates.
+    /// Accepts transformed GeoJSON geometry and saves it as a georeferenced vector file.
+    /// </summary>
+    /// <param name="orgSlug">The organization slug.</param>
+    /// <param name="dsSlug">The dataset slug.</param>
+    /// <param name="path">The path to the original vector file.</param>
+    /// <param name="request">The alignment request containing transformed geometry.</param>
+    /// <returns>The alignment result with the path to the aligned file.</returns>
+    [HttpPost(RoutesHelper.ObjectsRadix + "/align", Name = nameof(ObjectsController) + "." + nameof(AlignVector))]
+    [ProducesResponseType(typeof(AlignmentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AlignVector(
+        [FromRoute, Required] string orgSlug,
+        [FromRoute, Required] string dsSlug,
+        [FromQuery, Required] string path,
+        [FromBody, Required] AlignmentRequest request)
+    {
+        try
+        {
+            _logger.LogDebug("Objects controller AlignVector('{OrgSlug}', '{DsSlug}', '{Path}')",
+                orgSlug, dsSlug, path);
+
+            var result = await _objectsManager.AlignVector(orgSlug, dsSlug, path, request);
+
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Exception in Objects controller AlignVector('{OrgSlug}', '{DsSlug}', '{Path}')",
+                orgSlug, dsSlug, path);
+
+            return ExceptionResult(ex);
+        }
+    }
 
 }
